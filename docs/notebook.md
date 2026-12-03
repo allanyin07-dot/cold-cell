@@ -569,3 +569,106 @@ Expected values (Blueprint 2.5, assumed; mine will differ):
 Did it match my prediction? Partly. First attempt got Q1 and Q3 wrong (thought self-heating explained the 3 °C margin, and that cold capacity loss was permanent) and wrongly linked plating to discharge.
 
 Next action: S2 · C from Python part 2, Sat Nov 28, 10:00 am.
+
+## D5 — Transistors as switches        Date: 2026-12-02        Time: 3:45–5:15
+
+**Goal:** Predict and simulate both Cold Cell power switches (heater IRLZ44N low-side; charger AO3401A high-side driven by a BSS138) and show that both fail to OFF when the control wire is disconnected.
+
+**Requirements touched:** R7 (fail safe), R8 (gate defaults off)
+
+**Predictions (write these BEFORE you start):**
+
+Placeholder Rds(on) used for predictions: 0.03 Ω (correct it after the datasheets)
+
+*Circuit A — heater switch (cell 3.7 V → 5 Ω heater → IRLZ44N → GND; PA6 → 100 Ω → gate; 100 kΩ gate → GND)*
+
+| Quantity | ON (PA6 = 3.3 V) | OFF (PA6 = 0 V) | Wire disconnected |
+| --- | --- | --- | --- |
+| V(gate) | 3.297 | 0 | 0 V (pulled down by 100 kΩ) |
+| Vgs | 3.297 | 0 | 0 V |
+| MOSFET state | ON | OFF | OFF |
+| Heater current I | 0.7356 | 0 | 0 A |
+| V(drain) | 0.0221 | 3.7 | 3.7 V |
+| Voltage across heater | 3.678 | 0 | 0 V |
+| Heater power | 2.706 | 0 | 0 W |
+| MOSFET power | 0.0162 | 0 | 0 W |
+
+Working (ON state): I = 3.7 / (5 + 0.03) = 0.7356 A ; V(drain) = I × Rds(on) = 0.0221 V ; P\_heater = I² × 5 = 2.706 W ; P\_FET = I² × Rds(on) = 0.0162 W
+
+*Circuit B — charger switch (USB 5 V → AO3401A source; drain → 100 Ω dummy load → GND; 100 kΩ pull-up pgate → 5 V; BSS138 drain on pgate, source GND; PB0 → 100 Ω → ngate; 100 kΩ ngate → GND)*
+
+| Quantity | ON (PB0 = 3.3 V) | OFF (PB0 = 0 V) | Wire disconnected |
+| --- | --- | --- | --- |
+| V(ngate) | 3.30 V | 0 V | 0 V (held by 100 kΩ pull-down) |
+| BSS138 state | ON | OFF | OFF |
+| V(pgate) | ≈ 0 V (BSS138 connects it to ground) | 5 V (held by 100 kΩ pull-up) | 5 V (held by 100 kΩ pull-up) |
+| P-FET Vgs (= pgate − 5 V) | ≈ −5 V | 0 V | 0 V |
+| AO3401A state | ON | OFF | OFF |
+| V(chg\_in) | ≈ 5.00 V (about 4.997 V) | 0 V | 0 V |
+| Load current (chg\_in / 100 Ω) | ≈ 50 mA | 0 mA | 0 mA |
+| Pull-up current (100 kΩ) | 50 µA (5 V / 100 kΩ) | 0 µA (5 V at both ends) | 0 µA |
+
+Bonus: chg\_in in the OFF state if the P-FET's source and drain were swapped: ≈ 4.3–4.4 V, about 43 mA (why: the AO3401A's body diode points drain → source; swapped, it is forward-biased from the 5 V rail, so current bypasses the switch even when the MOSFET is off)
+
+Circuit A, wire off, is OFF because: the 100 kΩ pull-down is the only connection left on the IRLZ44N gate. With no current through it, it holds the gate at 0 V, so Vgs = 0 (below the 1–2 V threshold), no channel forms, and no current flows through the heater.
+
+Circuit B, wire off, is OFF because: the 100 kΩ pull-down holds the BSS138 gate at 0 V, so the BSS138 is off. With nothing pulling pgate down, the 100 kΩ pull-up holds it at 5 V, so the AO3401A has Vgs = 0, stays off, and the charger gets 0 V.
+
+**Setup:** No hardware. Files: sim/d5\_heater.asc, sim/d5\_heater\_floating.asc, sim/d5\_charger.asc, sim/d5\_charger\_floating.asc. Datasheets: IRLZ44N, AO3401A (A2). Part models used (or substitutions): IRLZ44N → IRLZ\_SIM (generic VDMOS, Vto 1.5 V) ; AO3401A → AO\_SIM (generic p-channel VDMOS, Vto −0.9 V) ; BSS138 → BSS\_SIM (generic VDMOS, Vto 1.2 V). Firmware commit: n/a (no firmware yet).
+
+**Datasheet notes (A3 method):**
+
+| Find | IRLZ44N | AO3401A |
+| --- | --- | --- |
+| Vgs(th) min / max | 1.0 V min / 2.0 V max | −0.5 V min / −0.9 V typ / −1.3 V max |
+| Rds(on) at the Vgs I'll use (3.3 V / −5 V) | 22 mΩ @ 10 V, 25 mΩ @ 5 V, 35 mΩ @ 4 V (table). Not specified at 3.3 V: estimate \~40–60 mΩ | 47 mΩ typ / 60 mΩ max @ Vgs = −4.5 V (table; closest row to my −5 V) |
+| Max continuous drain current | 47 A (at T\_C = 25 °C, i.e. with heatsink; my 0.74 A is far below) | −4 A (my 50 mA test load is far below) |
+| Max Vds | 55 V (circuit sees 3.7 V) | −30 V (circuit sees 5 V) |
+| Max Vgs | ±16 V (gate sees 3.3 V) | ±12 V (gate sees −5 V) |
+
+Updated ON-state V(drain) prediction with the real Rds(on): V(drain) = 0.736 A × \~0.05 Ω (IRLZ44N estimate at 3.3 V) ≈ 0.037 V. Still tiny, so the IRLZ44N works as a switch at 3.3 V.
+
+**What I did:**
+
+1. Learned M5 (gate, source, drain, Vgs, threshold, pull-down/pull-up) and worked through all six switch scenarios step by step.
+2. Predicted every node voltage on paper for both circuits in three states: ON, OFF, control wire disconnected.
+3. Read the IRLZ44N and AO3401A datasheets (A3 method) and updated the ON-state drain prediction with the real Rds(on).
+4. Simulated Circuit A in LTspice (.op): ON, OFF, and wire off (d5\_heater\_floating.asc).
+5. Simulated Circuit B in LTspice (.op): ON, OFF, and wire off (d5\_charger\_floating.asc), and compared every value with the predictions.
+
+**What I observed:**
+
+*Circuit A (LTspice .op)*
+
+| Quantity | ON | OFF | Wire disconnected |
+| --- | --- | --- | --- |
+| V(gate) | 3.2967 | 0 | 0 |
+| V(drain) | 0.0351739 | 3.7 | 3.7 |
+| I(R\_heater) | 0.732965 | 7.40998e-12 | 7.40998e-12 |
+
+*Circuit B (LTspice .op)*
+
+| Quantity | ON | OFF | Wire disconnected |
+| --- | --- | --- | --- |
+| V(ngate) | 3.2967 | 0 | 0 |
+| V(pgate) | 4.7694e-05 | 5 | 5 |
+| V(chg\_in) | 4.99728 | 1.001e-09 | 1.001e-09 |
+| I(R\_load) | 0.0499728 | 1.001e-11 | 1.001e-11 |
+
+**Results:** Heater ON current 0.733 A, heater power 0.733² × 5 ≈ 2.69 W, FET dissipation 0.733 × 0.0352 ≈ 0.026 W (sim Rds(on) = 0.0352 / 0.733 ≈ 0.048 Ω). Charger ON load current 49.97 mA at chg\_in = 4.997 V. Both circuits OFF with the wire disconnected: yes (heater 3.7 V on drain, 7.4 pA; charger pgate 5 V, chg\_in 1 nV).
+
+**Did it match my prediction?** Yes. Every state matched; ON values were within 0.5% (gate 3.2967 vs 3.297 V, charger 4.997 V and 49.97 mA as predicted). Heater current was 0.733 A vs 0.736 A predicted because the sim Rds(on) is about 0.048 Ω, not my 0.03 Ω placeholder; the datasheet-updated drain prediction (≈ 0.037 V) was close to the sim (0.035 V).
+
+**Anomalies:** OFF-state currents were not exactly 0: 7.4 pA (heater) and 10 pA (charger), with chg\_in at 1 nV. This is the simulator's tiny leakage/conductance, effectively zero. ON-state heater current (0.733 A) was slightly below my placeholder prediction (0.736 A) because the sim Rds(on) is about 0.048 Ω, not 0.03 Ω; it sits inside my 40–60 mΩ datasheet estimate. Generic VDMOS models were used in place of IRLZ44N, AO3401A and BSS138. P-FET orientation was correct (no 4.3 V body-diode leak).
+
+**Conclusion (1–2 sentences):** Both switches behave as predicted and fail to OFF: in Circuit A the 100 kΩ pull-down holds the IRLZ44N gate at 0 V, and in Circuit B the pull-down keeps the BSS138 off so the pull-up holds the AO3401A gate at 5 V. The IRLZ44N still switches the heater well at 3.3 V (about 35 mV drop), even though the datasheet only specifies Rds(on) down to 4 V.
+
+**Next action:** S2 (C from Python pt 2) Thu Dec 3, 5:15–7:15 pm. When the Tier A parts arrive, measure the real IRLZ44N drain voltage at a 3.3 V gate and compare with 0.035 V.
+
+**Explain-back (3 sentences from memory, no notes):**
+
+1. A MOSFET is a switch controlled by the voltage between its gate and its source (called Vgs). In an N-channel MOSFET, when that voltage is above the threshold voltage, a channel forms between the drain and the source and current can flow.
+2. In the heater circuit, if the control wire falls off, the 100 kΩ pull-down resistor is the only thing connected to the gate. With no current flowing through it, there is no voltage across it, so it holds the gate at 0 V, the MOSFET stays off, and the drain sits at 3.7 V.
+3. The charger switch needs a BSS138 because a 3.3 V pin on the AO3401A's gate would give a Vgs of only −1.7 V, which would leave it partly on. Instead, the BSS138 pulls the gate to 0 V to turn it on, and when the BSS138 is off, the 100 kΩ pull-up resistor holds the gate at 5 V, so Vgs = 0 and the charger gets 0 V.
+
+Checkpoint (both circuits OFF by default in simulation, and I can say why): **PASS**
