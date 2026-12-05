@@ -672,3 +672,71 @@ Updated ON-state V(drain) prediction with the real Rds(on): V(drain) = 0.736 A �
 3. The charger switch needs a BSS138 because a 3.3 V pin on the AO3401A's gate would give a Vgs of only −1.7 V, which would leave it partly on. Instead, the BSS138 pulls the gate to 0 V to turn it on, and when the BSS138 is off, the 100 kΩ pull-up resistor holds the gate at 5 V, so Vgs = 0 and the charger gets 0 V.
 
 Checkpoint (both circuits OFF by default in simulation, and I can say why): **PASS**
+
+
+## S2 — C from Python, part 2        Date: 2026-12-04 (setup + predictions Thu Dec 3)        Time: 4:36 pm-12:20 am
+
+Goal: Use arrays, structs, enums, header/source files and `static`; build a two-file C program and get the laptop test harness printing ALL TESTS PASSED.
+
+Requirements touched: None directly. Foundation for R1 firmware (ntc.c tested with this harness in D4) and the state machine (SystemState enum).
+
+Predictions (written BEFORE starting):
+- sizeof of an array of 5 floats will print: 20 bytes
+- sizeof(temps) for 3 floats will print: 15 bytes
+- 5/2 in C prints: 2
+- Reading temps[3] (past the end) will: read the 4th value
+- Calling a `static` function from another file will: result in an error
+- c_to_k(25.0f) will print: 298.15
+
+Setup: Laptop only. Compiler: wsl gcc (Route A). Files: firmware/logic/arrays.c, types_demo.c, mathutil.h, mathutil.c, main.c; firmware/tests/harness.h, test_mathutil.c. Firmware commit: 1ad98a3
+
+What I did:
+1. Arrays: wrote arrays.c, looped over 3 temps, printed the element count (sizeof(temps)/sizeof(temps[0])) and sizeof(temps).
+2. struct + enum: wrote types_demo.c with a Reading struct (designated initializer) and a SystemState switch; changed s to STATE_FAULT to test, then back to STATE_HEATING.
+3. Header + source + static: wrote mathutil.h (include guard), mathutil.c (static helper offset_k + public c_to_k), main.c; compiled both .c files together.
+4. Test harness: typed harness.h from Appendix C, wrote test_mathutil.c, ran it, broke one value on purpose (255.15 -> 250.0), restored it.
+5. Added the four build outputs to .gitignore, committed and pushed.
+
+What I observed:
+- arrays output: 21.0, 0.0, -18.0, count = 3, sizeof = 12 bytes
+- temps[3] printed: a garbage value, with no error or crash
+- types_demo output: "Temperature is: -10.0, Volts is: 3.70, Current in (mA): -500", then HEATING
+- State changed to STATE_FAULT printed: FAULT
+- main output: 298.15
+- Calling offset_k() from main.c gave error: "implicit declaration of function 'offset_k'". main.c can't see it because it's static in mathutil.c and not in the header.
+- test_mathutil (correct values): ALL TESTS PASSED
+- test_mathutil (broken value): "FAIL line 6: got 255.150002, wanted 250.000000", then SOME TESTS FAILED
+
+Results: Checkpoint (two-file program compiles and runs; harness prints ALL TESTS PASSED): PASS
+
+Did it match my prediction?
+- sizeof of 3 floats: predicted 15, actual 12. Each float is 4 bytes (3 x 4 = 12); I didn't use the 4-byte size.
+- sizeof of 5 floats: predicted 20. Matches 5 x 4 bytes.
+- 5/2 = 2: matches integer division from S1.
+- temps[3]: partly right. C did read a "4th value" with no error, but it's whatever memory sits past the array, not real data. Python would raise an IndexError.
+- static function from another file: matched; the build failed.
+- c_to_k(25.0f): matched; printed 298.15 with %.2f (the float itself is 298.149994).
+
+Anomalies:
+- arrays.c, first attempt (Python habits):
+  - Loop variable `i` not declared. C needs a type, so it became `for (int i = 0; ...)`.
+  - Double brackets in `printf(("%.1f\n", temps[i]))` made the comma operator pass `temps[i]` as the format string. Fixed with a single pair of brackets.
+  - Missing semicolons after two `printf` calls.
+  - Printed the element count with `%.1f`. `sizeof` returns `size_t`, so it needs `%zu`.
+  - Last `printf` had no `%zu` placeholder, so the size was never printed.
+- types_demo.c, first attempt:
+  - Wrote `struct Reading r`. The typedef already names the type, so it's just `Reading r`; `struct Reading` refers to a struct that doesn't exist.
+  - Initializer `{r.temp_c = -10.0f, ...}` assigned into r while creating it. Fixed with a designated initializer `{.temp_c = -10.0f, ...}`.
+  - printf used `temps_c, volts, current_ma` on their own. They live inside the struct: `r.temp_c, r.volts, r.current_ma`.
+  - Step 11: changed `switch (s)` to `switch (STATE_FAULT)` instead of changing s. Printed FAULT, but -Wall flagged s as unused, and the switch no longer tested the real state. Fixed by setting `s = STATE_FAULT`.
+- Two-file build: "gcc: fatal error: no input files". The command was cut short, so no .c files reached gcc. Rerunning it as one full line fixed it.
+- Session slipped from Thu Dec 3 (5:15-7:15 pm) to Fri Dec 4 evening, running past midnight.
+
+Conclusion (1-2 sentences): I can split C code into a header and source file, keep helpers private with static, and build a multi-file program from the command line. The laptop test harness works and catches a wrong value with the line number, so it's ready for ntc.c in D4.
+
+Next action: D4 · pointers + ntc.c (uses this harness); reschedule before the Dec 8 finals freeze.
+
+Explain-back (3 sentences from memory, no notes):
+1. A header file is the promise of what functions a module offers, so other files can call them without seeing the code, and the include guard stops it being pasted in twice.
+2. Marking a function static makes it private to its own .c file, so other files can't call it and internal helpers stay hidden behind the public functions.
+3. A C array can't grow because its size is fixed when it's declared and the memory is set aside once, and unlike Python, reading past the end gives garbage instead of an error.
