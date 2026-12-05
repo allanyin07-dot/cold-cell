@@ -24,3 +24,8 @@ Thumbs.db
 sim/*.log
 sim/*.raw
 sim/*.net
+
+arrays
+types_demo
+main
+test_mathutil
