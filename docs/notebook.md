@@ -740,3 +740,51 @@ Explain-back (3 sentences from memory, no notes):
 1. A header file is the promise of what functions a module offers, so other files can call them without seeing the code, and the include guard stops it being pasted in twice.
 2. Marking a function static makes it private to its own .c file, so other files can't call it and internal helpers stay hidden behind the public functions.
 3. A C array can't grow because its size is fixed when it's declared and the memory is set aside once, and unlike Python, reading past the end gives garbage instead of an error.
+
+## M4 (first half) — GPIO + UART videos Date: 2026-12-06  Time: 2:45 pm – 3:17 pm
+
+**Goal:** Watch the Controllers Tech GPIO and UART lessons so I can configure PB0 (output), PB1 (input) and USART2 at 115200 in S5.
+
+**Requirements touched:** None directly. Groundwork for S5 (CubeIDE project + pin config) and W2 (blink + serial printing).
+
+**Predictions** (written before watching):
+- A function that turns an LED on needs: the state of the LED and the pin number
+- Time to send 10 characters at 115200 baud: no idea
+
+**Setup:** Laptop only, no board. Resources: Controllers Tech "STM32 Blink LED — First Project with CubeMX and CubeIDE" (Nucleo-F446RE) and "STM32 UART #1: Configure & Transmit Data in Blocking Mode". Worksheet: Claude Doc "Cold Cell M4 · GPIO + UART Videos Worksheet". No code, no commit.
+
+**What I did:**
+1. Wrote predictions P1–P2.
+2. Watched the GPIO / LED-blink lesson.
+3. Watched UART Part 1 only (skipped interrupt/DMA parts).
+4. Explain-back from memory (E1–E4), then checked against the answer key and fixed gaps.
+
+**What I observed** (video question answers filled in by Claude from the lessons; I reviewed them):
+- Output pin: click the pin in the CubeMX Pinout view → GPIO_Output; CubeMX writes the setup into `MX_GPIO_Init()`.
+- Input pin (not in the video): click the pin → GPIO_Input, pick pull-up / pull-down / no pull under System Core → GPIO.
+- `HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET)`: port, pin, state. `GPIO_PIN_RESET` = off.
+- `HAL_GPIO_TogglePin(port, pin)` flips the output (video uses it + `HAL_Delay()` for equal on/off). `HAL_GPIO_ReadPin(port, pin)` returns `GPIO_PIN_SET` or `GPIO_PIN_RESET`.
+- PA5 = port A, pin 5 = the Nucleo's green user LED (LD2).
+- Baud rate: Connectivity → USART2 → Asynchronous → Parameter Settings → 115200, 8 bits, no parity, 1 stop.
+- `HAL_UART_Transmit(&huart2, msg, strlen((char *)msg), 1000)`: handle, data pointer, number of bytes, timeout in ms.
+- Blocking = the call doesn't return until every byte is sent or the timeout runs out; timeout stops it hanging forever (`HAL_TIMEOUT`).
+- USART2 (PA2/PA3) goes through the on-board ST-LINK as a virtual COM port over the same USB cable.
+
+**Results:** Checkpoint (both videos watched, notes written, explain-back checked): PASS. Explain-back score: 2 right (E1, E4), 2 partly right (E2, E3).
+
+**Did it match my prediction?** P1 mostly: pin and state were right, but WritePin also needs the port (`GPIOA`), because the same pin number exists on several ports. P2: 10 characters = 100 bits at 115200 bits/s ≈ 0.87 ms.
+
+**Anomalies:**
+- The video uses a Nucleo-F446RE, so the clock screens won't match my F401RE exactly; the GPIO steps are the same.
+- A UART string needs `\r\n` at the end or the terminal won't start a new line.
+- Numbers must be turned into text (e.g. `sprintf`) before transmitting.
+
+**Conclusion:** I know how to set up an output, an input and USART2 in CubeMX and what WritePin/TogglePin/ReadPin and blocking Transmit do. The gaps were the 8N1 byte-rate maths and the reason for the USER CODE markers.
+
+**Next action:** S5 · first firmware (CubeIDE project, configure Section 2.4 pins, build with no board), Sun Dec 6, 3:15–5:15 pm. Questions to bring: which pull setting for PB1 given the circuit's own resistors; how to print a float over UART (W2 "Use float with printf").
+
+**Explain-back** (from memory, no notes; corrections after the check):
+1. `HAL_GPIO_WritePin` needs: the port, pin, and state. ✔
+2. "115200 baud, 8N1" means: how many bits it can send and how fast. → Correction: 115200 bits/s; 8 data bits, no parity, 1 stop bit + 1 start bit = 10 bits per byte ≈ 11,520 bytes/s.
+3. Code goes between `USER CODE BEGIN`/`END` because: it must go between the beginning and ending of code. → Correction: CubeMX regenerates the files whenever the config changes; only code between the markers survives.
+4. While `HAL_UART_Transmit` runs, the program is doing: nothing. ✔ (It waits until all bytes are sent or the timeout, then returns `HAL_OK` / `HAL_TIMEOUT`.)
