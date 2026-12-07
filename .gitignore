@@ -29,3 +29,8 @@ arrays
 types_demo
 main
 test_mathutil
+
+# STM32CubeIDE build output and workspace
+firmware/cold_cell_fw/Debug/
+firmware/cold_cell_fw/Release/
+firmware/.metadata/

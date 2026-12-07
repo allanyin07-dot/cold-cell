@@ -750,6 +750,9 @@ Explain-back (3 sentences from memory, no notes):
 **Predictions** (written before watching):
 - A function that turns an LED on needs: the state of the LED and the pin number
 - Time to send 10 characters at 115200 baud: no idea
+- PWM frequency = timer clock ÷ ((prescaler + 1) × (period + 1))
+= 84,000,000 ÷ (84 × 1000) = 1,000 Hz (1 kHz).
+The prescaler divides 84 MHz down to 1 MHz (1 tick = 1 µs). The counter counts 0–999, so one PWM cycle = 1000 µs = 1 ms. Duty cycle resolution = 1000 steps (0.1% each).
 
 **Setup:** Laptop only, no board. Resources: Controllers Tech "STM32 Blink LED — First Project with CubeMX and CubeIDE" (Nucleo-F446RE) and "STM32 UART #1: Configure & Transmit Data in Blocking Mode". Worksheet: Claude Doc "Cold Cell M4 · GPIO + UART Videos Worksheet". No code, no commit.
 
@@ -788,3 +791,59 @@ Explain-back (3 sentences from memory, no notes):
 2. "115200 baud, 8N1" means: how many bits it can send and how fast. → Correction: 115200 bits/s; 8 data bits, no parity, 1 stop bit + 1 start bit = 10 bits per byte ≈ 11,520 bytes/s.
 3. Code goes between `USER CODE BEGIN`/`END` because: it must go between the beginning and ending of code. → Correction: CubeMX regenerates the files whenever the config changes; only code between the markers survives.
 4. While `HAL_UART_Transmit` runs, the program is doing: nothing. ✔ (It waits until all bytes are sent or the timeout, then returns `HAL_OK` / `HAL_TIMEOUT`.)
+
+
+## S5 — Your first firmware, on your laptop Date: 2026-12-06 · Time: 3:25 pm – 5:10 pm
+
+**Goal:** Create a STM32CubeIDE project for the NUCLEO-F401RE, configure every Section 2.4 pin (two analog inputs, TIM3 CH1 PWM on PA6, USART2 at 115200, PB0 output, PB1 input, I2C1, watchdog), generate the code and build it with no board attached.
+
+**Requirements touched:** Foundation for all firmware: R1 (thermistor inputs PA0/PA1), heater PWM (PA6), charge lockout default-off (PB0 low), INA219 over I2C1, watchdog (fault handling).
+
+**Predictions** (before opening CubeMX):
+- Errors on the first build: forget to set pin number
+- My code will live in: `stm32f4xx_hal_msp.c`
+- Section 2.4 pins that will clash with a board default: none
+- PWM frequency with prescaler 83, period 999: no idea
+
+**Setup:** Laptop only, no board. STM32CubeIDE 2.x + standalone STM32CubeMX 6.18.1, STM32Cube FW_F4 V1.28.3. Workspace `C:\Users\allan\cold-cell\firmware`, project `cold_cell_fw`. Firmware commit: (add hash)
+
+**What I did:**
+1. Created the project from the Board Selector (NUCLEO-F401RE), default peripherals on, in standalone STM32CubeMX (CubeIDE 2.x no longer includes it); imported into CubeIDE to build.
+2. Clock: HCLK = 84 MHz (APB1 timer clock also 84 MHz).
+3. PB0 GPIO_Output, initial level Low, label CHG_EN. PB1 GPIO_Input, no pull, label USB_PRESENT.
+4. PA0/PA1 as ADC1_IN0/IN1; ADC1 scans 2 conversions (IN0 then IN1), 84-cycle sampling.
+5. TIM3 CH1 PWM on PA6, prescaler 83, period 999: 84 MHz ÷ (84 × 1000) = 1 kHz.
+6. USART2 asynchronous, 115200 8N1 on PA2/PA3 (board default).
+7. I2C1 on PB6 (SCL) / PB7 (SDA), 100 kHz.
+8. IWDG activated (prescaler 4, reload 4095 ≈ 0.5 s timeout); `HAL_IWDG_Refresh(&hiwdg)` in the main loop.
+9. Generated code, built, read the USER CODE markers, did the regenerate test, rebuilt after the fixes.
+
+**What I observed:**
+- Pins that landed somewhere else at first and had to be moved: 0
+- Build console last line: Build Finished. 0 errors, 0 warnings (first build and rebuild after fixes)
+- `.elf`: firmware/cold_cell_fw/Debug/cold_cell_fw.elf, 919,256 bytes (mostly debug info)
+- PB0 in `MX_GPIO_Init()`: `HAL_GPIO_WritePin(CHG_EN_GPIO_Port, CHG_EN_Pin, GPIO_PIN_RESET)`, push-pull, no pull → charger OFF at power-up
+- USER CODE markers in `main.c`: `Includes` = my #include lines · `PV` = my global variables · `BEGIN 2` = runs once after setup · `BEGIN WHILE` / `BEGIN 3` = runs forever in the main loop · also `BEGIN 0` / `BEGIN 4` for helper functions and an Init 0/1/2 pair inside every `MX_..._Init()` (33 BEGIN markers)
+- Regenerate test: the comment inside BEGIN 2/END 2 survived; the comment just above BEGIN 2 was deleted when CubeMX regenerated `main.c`
+
+**Results:** Checkpoint (0 errors; pin table matches Section 2.4): PASS
+
+**Did it match my prediction?** Errors: expected a mistake like a forgotten pin; got 0 errors, 0 warnings. File: guessed `stm32f4xx_hal_msp.c`, but my code goes in `main.c`; the msp file holds CubeMX's low-level pin and clock setup per peripheral. Clashes: predicted none, correct. PWM: no idea beforehand; it's 1 kHz.
+
+**Anomalies:**
+- PB1 (USB_PRESENT) set to no pull for now. Revisit when the USB-present circuit is wired.
+- STM32CubeIDE 2.x has no "STM32 Project" wizard: CubeMX is a separate app. Created/generated in CubeMX, imported into CubeIDE.
+- CubeMX Toolchain / IDE defaulted to EWARM (IAR); changed to STM32CubeIDE before generating.
+- TIM3 period first left at default (65535, ~15 Hz); set to 999 for 1 kHz.
+- ADC1 first converted only IN0. FIXED same session: scan mode, 2 conversions (Rank 1 = IN0/PA0, Rank 2 = IN1/PA1), sampling raised from 3 to 84 cycles (3 is too short for a 10 kΩ divider).
+- IWDG was on with no refresh. FIXED same session: `HAL_IWDG_Refresh(&hiwdg)` added inside USER CODE BEGIN 3. Rebuilt after both fixes: 0 errors.
+- CubeIDE created `firmware/.metadata/`; it and `Debug/`/`Release/` are now in `.gitignore`.
+
+**Conclusion:** The NUCLEO-F401RE project is configured with every Section 2.4 pin, reads both thermistor channels, refreshes the watchdog, and builds with 0 errors and 0 warnings, so the firmware skeleton is ready for W2. Main lessons: the new CubeMX-then-CubeIDE workflow, and checking generated settings (toolchain, timer period, ADC sampling) instead of trusting defaults.
+
+**Next action:** Mon Dec 7: S7 heater loop in Simulink + résumé v2, 6:15–7:55 pm. Firmware next: W2 (flash blink + serial printing) Wed Dec 23.
+
+**Explain-back** (from memory; corrections after the check):
+1. CubeMX generates the setup code for the clock, pins and peripherals (the `MX_..._Init()` functions), and my code must go between the USER CODE markers because CubeMX rewrites everything outside them when it regenerates. (Drafted by Claude.)
+2. PB0 starts Low because that is when the LED turns on. → Correction: PB0 is CHG_EN, not the LED (that's PA5). It starts Low so the charger stays OFF until the firmware has checked the cell is warm enough.
+3. The watchdog will reset the board unless I say so, which protects the cell because no clue. → Correction: it resets unless the main loop calls `HAL_IWDG_Refresh()` about every 0.5 s. If the program freezes, the reset puts PB0 back to Low (charger OFF) and stops the heater instead of leaving them stuck on.
