@@ -741,28 +741,28 @@ Explain-back (3 sentences from memory, no notes):
 2. Marking a function static makes it private to its own .c file, so other files can't call it and internal helpers stay hidden behind the public functions.
 3. A C array can't grow because its size is fixed when it's declared and the memory is set aside once, and unlike Python, reading past the end gives garbage instead of an error.
 
-## M4 (first half) — GPIO + UART videos Date: 2026-12-06  Time: 2:45 pm – 3:17 pm
+## M4 (first half) — GPIO + UART videos        Date: 2026-12-06        Time: 2:45 pm-3:17 pm
 
-**Goal:** Watch the Controllers Tech GPIO and UART lessons so I can configure PB0 (output), PB1 (input) and USART2 at 115200 in S5.
+Goal: Watch the Controllers Tech GPIO and UART lessons so I can configure PB0 (output), PB1 (input) and USART2 at 115200 in S5.
 
-**Requirements touched:** None directly. Groundwork for S5 (CubeIDE project + pin config) and W2 (blink + serial printing).
+Requirements touched: None directly. Groundwork for S5 (CubeIDE project + pin config) and W2 (blink + serial printing).
 
-**Predictions** (written before watching):
+Predictions (written before watching):
 - A function that turns an LED on needs: the state of the LED and the pin number
 - Time to send 10 characters at 115200 baud: no idea
 - PWM frequency = timer clock ÷ ((prescaler + 1) × (period + 1))
 = 84,000,000 ÷ (84 × 1000) = 1,000 Hz (1 kHz).
 The prescaler divides 84 MHz down to 1 MHz (1 tick = 1 µs). The counter counts 0–999, so one PWM cycle = 1000 µs = 1 ms. Duty cycle resolution = 1000 steps (0.1% each).
 
-**Setup:** Laptop only, no board. Resources: Controllers Tech "STM32 Blink LED — First Project with CubeMX and CubeIDE" (Nucleo-F446RE) and "STM32 UART #1: Configure & Transmit Data in Blocking Mode". Worksheet: Claude Doc "Cold Cell M4 · GPIO + UART Videos Worksheet". No code, no commit.
+Setup: Laptop only, no board. Resources: Controllers Tech "STM32 Blink LED — First Project with CubeMX and CubeIDE" (Nucleo-F446RE) and "STM32 UART #1: Configure & Transmit Data in Blocking Mode". Worksheet: Claude Doc "Cold Cell M4 · GPIO + UART Videos Worksheet". No code, no commit.
 
-**What I did:**
+What I did:
 1. Wrote predictions P1–P2.
 2. Watched the GPIO / LED-blink lesson.
 3. Watched UART Part 1 only (skipped interrupt/DMA parts).
 4. Explain-back from memory (E1–E4), then checked against the answer key and fixed gaps.
 
-**What I observed** (video question answers filled in by Claude from the lessons; I reviewed them):
+What I observed (video question answers filled in by Claude from the lessons; I reviewed them):
 - Output pin: click the pin in the CubeMX Pinout view → GPIO_Output; CubeMX writes the setup into `MX_GPIO_Init()`.
 - Input pin (not in the video): click the pin → GPIO_Input, pick pull-up / pull-down / no pull under System Core → GPIO.
 - `HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET)`: port, pin, state. `GPIO_PIN_RESET` = off.
@@ -773,41 +773,40 @@ The prescaler divides 84 MHz down to 1 MHz (1 tick = 1 µs). The counter counts 
 - Blocking = the call doesn't return until every byte is sent or the timeout runs out; timeout stops it hanging forever (`HAL_TIMEOUT`).
 - USART2 (PA2/PA3) goes through the on-board ST-LINK as a virtual COM port over the same USB cable.
 
-**Results:** Checkpoint (both videos watched, notes written, explain-back checked): PASS. Explain-back score: 2 right (E1, E4), 2 partly right (E2, E3).
+Results: Checkpoint (both videos watched, notes written, explain-back checked): PASS. Explain-back score: 2 right (E1, E4), 2 partly right (E2, E3).
 
-**Did it match my prediction?** P1 mostly: pin and state were right, but WritePin also needs the port (`GPIOA`), because the same pin number exists on several ports. P2: 10 characters = 100 bits at 115200 bits/s ≈ 0.87 ms.
+Did it match my prediction? P1 mostly: pin and state were right, but WritePin also needs the port (`GPIOA`), because the same pin number exists on several ports. P2: 10 characters = 100 bits at 115200 bits/s ≈ 0.87 ms.
 
-**Anomalies:**
+Anomalies:
 - The video uses a Nucleo-F446RE, so the clock screens won't match my F401RE exactly; the GPIO steps are the same.
 - A UART string needs `\r\n` at the end or the terminal won't start a new line.
 - Numbers must be turned into text (e.g. `sprintf`) before transmitting.
 
-**Conclusion:** I know how to set up an output, an input and USART2 in CubeMX and what WritePin/TogglePin/ReadPin and blocking Transmit do. The gaps were the 8N1 byte-rate maths and the reason for the USER CODE markers.
+Conclusion: I know how to set up an output, an input and USART2 in CubeMX and what WritePin/TogglePin/ReadPin and blocking Transmit do. The gaps were the 8N1 byte-rate maths and the reason for the USER CODE markers.
 
-**Next action:** S5 · first firmware (CubeIDE project, configure Section 2.4 pins, build with no board), Sun Dec 6, 3:15–5:15 pm. Questions to bring: which pull setting for PB1 given the circuit's own resistors; how to print a float over UART (W2 "Use float with printf").
+Next action: S5 · first firmware (CubeIDE project, configure Section 2.4 pins, build with no board), Sun Dec 6, 3:15–5:15 pm. Questions to bring: which pull setting for PB1 given the circuit's own resistors; how to print a float over UART (W2 "Use float with printf").
 
-**Explain-back** (from memory, no notes; corrections after the check):
+Explain-back (from memory, no notes; corrections after the check):
 1. `HAL_GPIO_WritePin` needs: the port, pin, and state. ✔
 2. "115200 baud, 8N1" means: how many bits it can send and how fast. → Correction: 115200 bits/s; 8 data bits, no parity, 1 stop bit + 1 start bit = 10 bits per byte ≈ 11,520 bytes/s.
 3. Code goes between `USER CODE BEGIN`/`END` because: it must go between the beginning and ending of code. → Correction: CubeMX regenerates the files whenever the config changes; only code between the markers survives.
 4. While `HAL_UART_Transmit` runs, the program is doing: nothing. ✔ (It waits until all bytes are sent or the timeout, then returns `HAL_OK` / `HAL_TIMEOUT`.)
 
+## S5 — Your first firmware, on your laptop        Date: 2026-12-06        Time: 3:25 pm-5:10 pm
 
-## S5 — Your first firmware, on your laptop Date: 2026-12-06 · Time: 3:25 pm – 5:10 pm
+Goal: Create a STM32CubeIDE project for the NUCLEO-F401RE, configure every Section 2.4 pin (two analog inputs, TIM3 CH1 PWM on PA6, USART2 at 115200, PB0 output, PB1 input, I2C1, watchdog), generate the code and build it with no board attached.
 
-**Goal:** Create a STM32CubeIDE project for the NUCLEO-F401RE, configure every Section 2.4 pin (two analog inputs, TIM3 CH1 PWM on PA6, USART2 at 115200, PB0 output, PB1 input, I2C1, watchdog), generate the code and build it with no board attached.
+Requirements touched: Foundation for all firmware: R1 (thermistor inputs PA0/PA1), heater PWM (PA6), charge lockout default-off (PB0 low), INA219 over I2C1, watchdog (fault handling).
 
-**Requirements touched:** Foundation for all firmware: R1 (thermistor inputs PA0/PA1), heater PWM (PA6), charge lockout default-off (PB0 low), INA219 over I2C1, watchdog (fault handling).
-
-**Predictions** (before opening CubeMX):
+Predictions (before opening CubeMX):
 - Errors on the first build: forget to set pin number
 - My code will live in: `stm32f4xx_hal_msp.c`
 - Section 2.4 pins that will clash with a board default: none
 - PWM frequency with prescaler 83, period 999: no idea
 
-**Setup:** Laptop only, no board. STM32CubeIDE 2.x + standalone STM32CubeMX 6.18.1, STM32Cube FW_F4 V1.28.3. Workspace `C:\Users\allan\cold-cell\firmware`, project `cold_cell_fw`. Firmware commit: (add hash)
+Setup: Laptop only, no board. STM32CubeIDE 2.x + standalone STM32CubeMX 6.18.1, STM32Cube FW_F4 V1.28.3. Workspace `C:\Users\allan\cold-cell\firmware`, project `cold_cell_fw`. Firmware commit: 55dbcfd
 
-**What I did:**
+What I did:
 1. Created the project from the Board Selector (NUCLEO-F401RE), default peripherals on, in standalone STM32CubeMX (CubeIDE 2.x no longer includes it); imported into CubeIDE to build.
 2. Clock: HCLK = 84 MHz (APB1 timer clock also 84 MHz).
 3. PB0 GPIO_Output, initial level Low, label CHG_EN. PB1 GPIO_Input, no pull, label USB_PRESENT.
@@ -818,7 +817,7 @@ The prescaler divides 84 MHz down to 1 MHz (1 tick = 1 µs). The counter counts 
 8. IWDG activated (prescaler 4, reload 4095 ≈ 0.5 s timeout); `HAL_IWDG_Refresh(&hiwdg)` in the main loop.
 9. Generated code, built, read the USER CODE markers, did the regenerate test, rebuilt after the fixes.
 
-**What I observed:**
+What I observed:
 - Pins that landed somewhere else at first and had to be moved: 0
 - Build console last line: Build Finished. 0 errors, 0 warnings (first build and rebuild after fixes)
 - `.elf`: firmware/cold_cell_fw/Debug/cold_cell_fw.elf, 919,256 bytes (mostly debug info)
@@ -826,11 +825,11 @@ The prescaler divides 84 MHz down to 1 MHz (1 tick = 1 µs). The counter counts 
 - USER CODE markers in `main.c`: `Includes` = my #include lines · `PV` = my global variables · `BEGIN 2` = runs once after setup · `BEGIN WHILE` / `BEGIN 3` = runs forever in the main loop · also `BEGIN 0` / `BEGIN 4` for helper functions and an Init 0/1/2 pair inside every `MX_..._Init()` (33 BEGIN markers)
 - Regenerate test: the comment inside BEGIN 2/END 2 survived; the comment just above BEGIN 2 was deleted when CubeMX regenerated `main.c`
 
-**Results:** Checkpoint (0 errors; pin table matches Section 2.4): PASS
+Results: Checkpoint (0 errors; pin table matches Section 2.4): PASS
 
-**Did it match my prediction?** Errors: expected a mistake like a forgotten pin; got 0 errors, 0 warnings. File: guessed `stm32f4xx_hal_msp.c`, but my code goes in `main.c`; the msp file holds CubeMX's low-level pin and clock setup per peripheral. Clashes: predicted none, correct. PWM: no idea beforehand; it's 1 kHz.
+Did it match my prediction? Errors: expected a mistake like a forgotten pin; got 0 errors, 0 warnings. File: guessed `stm32f4xx_hal_msp.c`, but my code goes in `main.c`; the msp file holds CubeMX's low-level pin and clock setup per peripheral. Clashes: predicted none, correct. PWM: no idea beforehand; it's 1 kHz.
 
-**Anomalies:**
+Anomalies:
 - PB1 (USB_PRESENT) set to no pull for now. Revisit when the USB-present circuit is wired.
 - STM32CubeIDE 2.x has no "STM32 Project" wizard: CubeMX is a separate app. Created/generated in CubeMX, imported into CubeIDE.
 - CubeMX Toolchain / IDE defaulted to EWARM (IAR); changed to STM32CubeIDE before generating.
@@ -839,11 +838,11 @@ The prescaler divides 84 MHz down to 1 MHz (1 tick = 1 µs). The counter counts 
 - IWDG was on with no refresh. FIXED same session: `HAL_IWDG_Refresh(&hiwdg)` added inside USER CODE BEGIN 3. Rebuilt after both fixes: 0 errors.
 - CubeIDE created `firmware/.metadata/`; it and `Debug/`/`Release/` are now in `.gitignore`.
 
-**Conclusion:** The NUCLEO-F401RE project is configured with every Section 2.4 pin, reads both thermistor channels, refreshes the watchdog, and builds with 0 errors and 0 warnings, so the firmware skeleton is ready for W2. Main lessons: the new CubeMX-then-CubeIDE workflow, and checking generated settings (toolchain, timer period, ADC sampling) instead of trusting defaults.
+Conclusion: The NUCLEO-F401RE project is configured with every Section 2.4 pin, reads both thermistor channels, refreshes the watchdog, and builds with 0 errors and 0 warnings, so the firmware skeleton is ready for W2. Main lessons: the new CubeMX-then-CubeIDE workflow, and checking generated settings (toolchain, timer period, ADC sampling) instead of trusting defaults.
 
-**Next action:** Mon Dec 7: S7 heater loop in Simulink + résumé v2, 6:15–7:55 pm. Firmware next: W2 (flash blink + serial printing) Wed Dec 23.
+Next action: Mon Dec 7: S7 heater loop in Simulink + résumé v2, 6:15–7:55 pm. Firmware next: W2 (flash blink + serial printing) Wed Dec 23.
 
-**Explain-back** (from memory; corrections after the check):
+Explain-back (from memory; corrections after the check):
 1. CubeMX generates the setup code for the clock, pins and peripherals (the `MX_..._Init()` functions), and my code must go between the USER CODE markers because CubeMX rewrites everything outside them when it regenerates. (Drafted by Claude.)
 2. PB0 starts Low because that is when the LED turns on. → Correction: PB0 is CHG_EN, not the LED (that's PA5). It starts Low so the charger stays OFF until the firmware has checked the cell is warm enough.
 3. The watchdog will reset the board unless I say so, which protects the cell because no clue. → Correction: it resets unless the main loop calls `HAL_IWDG_Refresh()` about every 0.5 s. If the program freezes, the reset puts PB0 back to Low (charger OFF) and stops the heater instead of leaving them stuck on.
