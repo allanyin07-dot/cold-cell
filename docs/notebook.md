@@ -846,3 +846,87 @@ Explain-back (from memory; corrections after the check):
 1. CubeMX generates the setup code for the clock, pins and peripherals (the `MX_..._Init()` functions), and my code must go between the USER CODE markers because CubeMX rewrites everything outside them when it regenerates. (Drafted by Claude.)
 2. PB0 starts Low because that is when the LED turns on. → Correction: PB0 is CHG_EN, not the LED (that's PA5). It starts Low so the charger stays OFF until the firmware has checked the cell is warm enough.
 3. The watchdog will reset the board unless I say so, which protects the cell because no clue. → Correction: it resets unless the main loop calls `HAL_IWDG_Refresh()` about every 0.5 s. If the program freezes, the reset puts PB0 back to Low (charger OFF) and stops the heater instead of leaving them stuck on.
+
+## S7 — The heater loop in Simulink        Date: 2026-12-07        Time: 5:20 pm-8:15 pm
+
+Goal: Model the cell + heater as a first-order thermal plant in Simulink (Blueprint Appendix B), tune a PI controller, and confirm overshoot under 2 °C with C and R_th each at 50% and 150%.
+
+Requirements touched: R5 (±1 °C hold, overshoot ≤ 2 °C): simulation only; hardware verification is W11.
+
+Predictions (before building; P4–P7 worked through with Claude):
+
+| # | Quantity | Prediction | Simulink result | Match? |
+|---|---|---|---|---|
+| P1 | τ = R_th × C | 675 s (11.25 min) | Open-loop T(675 s) = 10.48 °C, the 63% point | ✓ |
+| P2 | Power to hold +8 °C | 1.2 W (44% duty of 2.7 W) | Heater settles at 1.2 W | ✓ |
+| P3 | Ceiling at 2.16 W | 22.4 °C | Open-loop final T 22.40 °C | ✓ |
+| P4 | Time to +8 °C at full power | ≈ 547 s (9.1 min) | Crossed +8 °C at ≈ 550 s (windup run) | ✓ |
+| P5 | Cases that can't reach +8 °C | The three R_th = 7.5 cases (2.4 W > 2.16 W), level off at 6.2 °C; C only sets speed | All three settle at 6.2 °C, whatever C | ✓ |
+| P6 | Overshoot, separate Saturation | More than 2 °C | 7.80 °C | ✓ |
+| P7 | τ range, stop time | 169–1,519 s; 8,000 s | Slowest case settled well before 8,000 s | ✓ |
+
+Setup: MATLAB/Simulink, laptop only. Models `sim/s7_heater_loop.slx` (closed loop, fixed-step ode4, 1 s) and `sim/s7_heater_open_loop.slx` (verified plant) · parameters `sim/s7_params.m` · sweep script `sim/s7_sweep.m` · plots `sim/s7_windup.png`, `sim/s7_sweep.png` · commit 10dc13f
+
+Parameters: C = 45 J/K · R_th = 15 K/W · P_max = 2.16 W (0.8 × 2.7 W) · T_amb = −10 °C · T_set = +8 °C · T(0) = −10 °C · stop time 8,000 s
+
+What I did:
+1. Watched T1: "What is PID Control? Understanding PID Control, Part 1" (MATLAB Tech Talks, Brian Douglas).
+2. Hand predictions P1–P7.
+3. Wrote `s7_params.m` and built the Appendix B plant: Pmax constant → Sum → 1/C → Integrator (IC = Tamb), with (T − Tamb) → 1/Rth fed back. Open-loop check at 2.16 W.
+4. Closed the loop the Blueprint way: Tset − T → PI (P = 1, I = 0.005) → separate Saturation (0–Pmax) → plant. Logged heater power.
+5. Removed the separate Saturation; used the PID block's own 0–Pmax output limit with clamping anti-windup; re-ran with the same gains.
+6. Tried the PID Tuner at two response times and compared each in the full model; kept the hand gains.
+7. Switched the solver to fixed-step ode4, 1 s (variable-step runs were very slow near the power limits).
+8. Ran the 3 × 3 sweep with `s7_sweep.m` (written with Claude), exported plots, logged anomalies and ADR-03, committed 10dc13f.
+
+What I observed:
+- Open-loop check: T(675 s) = 10.4805 °C (hand 10.4807) · final 22.3998 °C (hand 22.4): within 0.001 °C.
+- Windup run (separate Saturation, P = 1, I = 0.005): heater at 2.16 W for 1,069.6 s, about 523 s after T passed +8 °C · peak 15.80 °C at ≈ 1,080 s · overshoot 7.80 °C · power then dipped to ≈ 0.3 W near 1,200 s before settling at 1.2 W.
+- Clamping, same gains: overshoot −2.2×10⁻¹⁴ ≈ 0 °C · reaches 8 ± 0.1 °C in ≈ 838 s · no oscillation · steady 8.000 °C with 1.2 W.
+- PID Tuner: 0% overshoot at every response time (linear first-order plant). Full model: run 1 P = 0.0695, I = 0.000309 → 2.49 °C, 720 s; run 2 P = 0.154, I = 0.000796 → 1.59 °C, 577 s.
+
+Results: final gains (port to C in W10, Jan 10):
+
+| Kp (W/K) | Ki (W/(K·s)) | Kd | Form | Output limits | Anti-windup | Source |
+|---|---|---|---|---|---|---|
+| 1 | 0.005 | 0 | Parallel PI | 0 – 2.16 W | Clamping | Hand gains (tuner gains rejected) |
+
+Sweep (final gains):
+
+| C (J/K) | R_th (K/W) | τ (s) | Power to hold +8 °C (W) | Reaches +8 °C? | Overshoot (°C) | Time to +8 °C ± 0.1 (min) | Final T (°C) |
+|---|---|---|---|---|---|---|---|
+| 22.5 | 7.5 | 168.75 | 2.4 | No | None (peaks 1.8 below) | Never | 6.2 |
+| 22.5 | 15 | 337.5 | 1.2 | Yes | ≈ 0 | 11.28 | 8.0 |
+| 22.5 | 22.5 | 506.25 | 0.8 | Yes | ≈ 0 | 8.85 | 8.0 |
+| 45 | 7.5 | 337.5 | 2.4 | No | None (peaks 1.8 below) | Never | 6.2 |
+| 45 | 15 | 675 | 1.2 | Yes | ≈ 0 | 13.82 | 8.0 |
+| 45 | 22.5 | 1012.5 | 0.8 | Yes | ≈ 0 | 10.40 | 8.0 |
+| 67.5 | 7.5 | 506.25 | 2.4 | No | None (peaks 1.8 below) | Never | 6.2 |
+| 67.5 | 15 | 1012.5 | 1.2 | Yes | 0.007 | 16.55 | 8.0 |
+| 67.5 | 22.5 | 1518.75 | 0.8 | Yes | 0.057 | 13.52 | 8.0 |
+
+Results: Checkpoint (stable, overshoot under 2 °C in all 9 cases, plot exported): PASS with anomaly (max overshoot 0.057 °C; the three R_th = 7.5 cases can't reach +8 °C because of the 2.16 W cap; see ADR-03)
+
+Did it match my prediction? All seven ✓. P6 was the big one: the separate Saturation block overshot 7.80 °C, and the heater stayed maxed out for about 523 s after T had already passed +8 °C, which I didn't expect.
+
+Anomalies:
+- Windup with the Blueprint's separate Saturation block: 7.80 °C overshoot; fixed by the PID block's own 0–2.16 W limit with clamping (≈ 0 °C).
+- R_th = 7.5 K/W: needs 2.4 W vs the 2.16 W cap; levels off at 6.2 °C. Not fixable by tuning (ADR-03).
+- PID Tuner showed 0% overshoot at every response time, but its gains overshot 1.6–2.5 °C in the full model: it designs for the linear plant and ignores the power limit.
+- Variable-step solver crawled near the power limits; fixed-step ode4 at 1 s (the firmware tick) runs in seconds with no loss of accuracy (τ ≥ 169 s).
+
+Decision: ADR-03 (heater power vs worst-case R_th) in `docs/decisions.md`. Chose (e): defer until W9 (Jan 9); keep the 0.8 duty cap and current foam, re-run the sweep with measured C and R_th, then pick a higher duty cap or more insulation only if the worst case still can't reach +8 °C.
+
+M7 exit test (from the guide's answer key):
+- Too much gain: T oscillates around +8 °C and heater power flips between 0 and 2.16 W.
+- Too little integral: T settles below +8 °C or creeps up very slowly.
+- Windup: power stuck at the limit long after the target, then a big overshoot and slow return (my Task 4 run).
+
+Conclusion: The plant model matches hand calculations to within 0.001 °C, and a PI controller (P = 1, I = 0.005) with clamping anti-windup keeps overshoot under 0.06 °C across ±50% in C and R_th. Main lessons: the actuator limit must live inside the PID so the integrator knows about it, and a linear tuner can't be trusted once the heater saturates.
+
+Next action: D5 concepts review Tue Dec 8, 10:15 am · résumé v2 bullet · D4 + W1 Tue Dec 22 (M1 completes with D4) · W9 (Jan 9): measured C and R_th into `s7_params.m`, re-run `s7_sweep.m`, close ADR-03 · W10 (Jan 10): port P = 1, I = 0.005 with clamping to `pid.c`.
+
+Explain-back:
+1. The cell behaves like an RC circuit with τ = R_th × C = 675 s, so it warms along a capacitor-charging curve, 63% of the way to its ceiling (T_amb + P × R_th = 22.4 °C) after one τ, and holding +8 °C takes a steady 1.2 W just to replace the heat leaking out.
+2. Integral windup happened because the separate Saturation block hid the 2.16 W limit from the PID, so the integrator kept adding up error for the whole warm-up and kept the heater maxed out long after T passed +8 °C; clamping fixes it by freezing the integral whenever the output is at its limit and the error would push it further.
+3. Across the ±50% sweep, overshoot stayed under 0.06 °C, except the three R_th = 7.5 K/W cases couldn't reach +8 °C because holding it needs 2.4 W and the duty cap only allows 2.16 W, so they level off at 6.2 °C.
