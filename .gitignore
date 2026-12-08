@@ -34,3 +34,8 @@ test_mathutil
 firmware/cold_cell_fw/Debug/
 firmware/cold_cell_fw/Release/
 firmware/.metadata/
+
+
+sim/slprj/
+sim/*.slxc
+

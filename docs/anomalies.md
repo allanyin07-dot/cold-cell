@@ -9,3 +9,8 @@ Anomaly:
 
 ## D3 — The thermistor and the ADC        Date: 2026-11-21
 - Divider sensitivity peaks where R_ntc ≈ 1.3 × R_fixed, a few °C colder than the R_ntc = R_fixed rule of thumb (the NTC's own dR/dT grows in the cold). 10 kΩ peaks near 18.5 °C, not 25 °C.
+
+## S7 — The heater loop in Simulink        Date: 2026-12-07
+- Integral windup with the Blueprint's separate Saturation block: P = 1, I = 0.005 overshot to 15.80 °C (7.80 °C over target). The heater stayed at 2.16 W for 1,069.6 s, about 523 s after T had already reached +8 °C. Fixed by using the PID block's own output limit (0–2.16 W) with clamping anti-windup: overshoot ≈ 0 °C.
+- At R_th = 7.5 K/W (50%) the cell cannot reach +8 °C: holding it needs 18 / 7.5 = 2.4 W, above the 2.16 W duty cap. All three cases level off at 6.2 °C whatever C is. Not fixable by tuning; see ADR-03. W9 (Jan 9) measures the real R_th.
+- PID Tuner showed 0% overshoot at every response time (first-order plant, linear model with no power limit), but its gains overshot 1.6–2.5 °C in the full model. Kept hand gains.
