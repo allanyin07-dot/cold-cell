@@ -930,3 +930,92 @@ Explain-back:
 1. The cell behaves like an RC circuit with τ = R_th × C = 675 s, so it warms along a capacitor-charging curve, 63% of the way to its ceiling (T_amb + P × R_th = 22.4 °C) after one τ, and holding +8 °C takes a steady 1.2 W just to replace the heat leaking out.
 2. Integral windup happened because the separate Saturation block hid the 2.16 W limit from the PID, so the integrator kept adding up error for the whole warm-up and kept the heater maxed out long after T passed +8 °C; clamping fixes it by freezing the integral whenever the output is at its limit and the error would push it further.
 3. Across the ±50% sweep, overshoot stayed under 0.06 °C, except the three R_th = 7.5 K/W cases couldn't reach +8 °C because holding it needs 2.4 W and the duty cap only allows 2.16 W, so they level off at 6.2 °C.
+
+
+## W1 — Meet your hardware        Date: 2026-12-24        Time: 14:08-16:05
+
+Goal: Check every part, prove the multimeter works, and confirm that a 10 k / 10 k divider gives about half the supply.
+
+Requirements touched: None directly. Groundwork for R1 (temperature) and R2 (voltage and current).
+
+Predictions (written before measuring):
+
+| Quantity | Prediction |
+|---|---|
+| 3.3 V pin | 3.3 V |
+| 10 k / 10 k divider output | 1.65 V |
+| Divider current | 0.165 mA |
+| Good 1% 10 k resistor | 9.90 to 10.10 k |
+
+Setup: NUCLEO-F401RE on laptop USB, breadboard, M3800 multimeter. No battery, no soldering, no firmware written. Photo: `docs/photos/w1_divider.jpg`
+
+DigiKey order: sales order 103682254, Web ID 380643056, C$78.10, FedEx International Priority, arrived 2026-12-22.
+
+What I did:
+
+1. Set up the bench, re-read the safety rules and wrote predictions.
+2. Counted all parts against Appendix A.
+3. Tested the multimeter on open probes, touching probes and a new AA battery.
+4. Read the colour bands on six resistors, then measured them.
+5. Checked for a short with the power off, then measured the Nucleo 3.3 V pin.
+6. Built a 10 k / 10 k divider on the breadboard and measured it.
+
+What I observed:
+
+Parts: all DigiKey, AliExpress and Canadian Tire parts present, none damaged. Heater transistor is marked IRLZ44N. INA219 shunt is marked R100; its header pins are loose and need soldering.
+
+| Multimeter test | Reading |
+|---|---|
+| 20K ohm range, probes apart | OL |
+| 200 ohm range, probes together | 0.4 Ω |
+| New AA battery | 1.63 V |
+| AA battery, probes swapped | -1.63 V |
+
+| Resistor | Measured | Error |
+|---|---|---|
+| 100 Ω | 98.9 Ω (99.3 on screen - 0.4 leads) | -1.1% |
+| 220 Ω | 219 Ω | -0.45% |
+| 1 k | 987 Ω | -1.3% |
+| 10 k (R1) | 10.00 k | 0% |
+| 10 k (R2) | 10.00 k | 0% |
+| 100 k | 100.4 k | +0.4% |
+
+| Circuit reading | Value |
+|---|---|
+| Steady beep between 3V3 and GND, power off | No |
+| 3V3 to GND | 3.31 V |
+| Across R1 | 1.64 V |
+| Divider output, 20 V range | 1.66 V |
+| Divider output, 2 V range | 1.659 V |
+
+Results:
+
+- Updated prediction from measured values: 3.31 V x 10,000 / 20,000 = 1.655 V
+- Measured output: 1.659 V, error +0.24%
+- Kirchhoff check: 1.64 V + 1.66 V = 3.30 V against a 3.31 V supply (difference is rounding)
+- Divider current, calculated and not measured: 3.31 V / 20 kΩ = 0.166 mA
+
+**Checkpoint (within 2% of prediction): PASS**
+
+Main sources of error: resistor tolerance (up to about ±1% on the output); meter resolution (0.01 V on the 20 V range, 0.001 V on the 2 V range); meter loading (about 0.05-0.5% low, assuming a 1-10 MΩ meter). Meter accuracy not looked up for this model.
+
+Did it match my prediction? Yes. The supply was 3.31 V (+0.3%). The divider was +0.5% from my first prediction of 1.65 V and +0.24% from the updated 1.655 V. Most of the first gap came from the supply being 3.31 V instead of 3.30 V.
+
+Anomalies:
+
+1. On Dec 23 the meter read 0.53 with probes apart and 0.46 on a 10 k resistor (20K range). Today it gave one odd 0.03, then read correctly. Cause not found.
+2. A test jumper joined the 3.3 V row to the GND row, which is a short. Found from a photo and fixed before the USB was plugged in.
+3. The first 3V3 reading was 0.01 V because the probes were not touching the wire tips properly. With good contact it read 3.31 V.
+4. The 100 Ω and 1 k resistors read 1.1% and 1.3% low, just outside their 1% rating. Meter error could explain it.
+
+Conclusion: All parts are here and the multimeter now reads volts and ohms correctly. The divider gave 1.659 V, within 0.24% of prediction, so W1 passes.
+
+Next action: W2, First light (Dec 26). Get a heatproof tile before W3 (Dec 27). Solder the INA219 header pins before W5 (Dec 29). Recheck the meter on a 10 k resistor at the start of W3 and W5.
+
+Explain-back:
+
+1. The output is half because the two equal resistors in series add up to 20,000 ohms and carry the same current, so by V = IR each 10,000 ohm resistor takes half of the voltage.
+2. I check with the power off first because if a wire accidentally connects 3.3 V to ground, the current would be super big and fry the parts.
+3. On Dec 23 my meter read 0.46 on a 10 k resistor, which was wrong, but today it read 10.00 k on a 10 k resistor and 1.63 V on a new AA battery, so I could trust its volts and ohms readings for the rest of the session.
+
+Help from Claude: session guide, finding CN6, breadboard layout, spotting the jumper short in my photo, checks for the 0.01 V reading, error calculations, and drafting the reflection notes from my readings. Claude edited explain-back sentence 1, gave a fill-in frame for sentence 2 and wrote sentence 3. The measurements are mine.
