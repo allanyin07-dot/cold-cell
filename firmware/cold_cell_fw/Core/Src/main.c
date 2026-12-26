@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,7 +31,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define BLINK_MS 500U
+#define PRINT_MS 1000U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -51,7 +52,9 @@ TIM_HandleTypeDef htim3;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+uint32_t last_blink = 0;
+uint32_t last_print = 0;
+uint32_t n = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -68,7 +71,11 @@ static void MX_TIM3_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+int __io_putchar (int ch)
+{
+	HAL_UART_Transmit(&huart2, (uint8_t *)&ch, 1, 10);
+	return ch;
+}
 /* USER CODE END 0 */
 
 /**
@@ -106,7 +113,7 @@ int main(void)
   MX_IWDG_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
-
+printf("Cold Cell W2 boot\r\n");
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -117,6 +124,18 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     HAL_IWDG_Refresh(&hiwdg);
+    if (HAL_GetTick() - last_blink >= BLINK_MS)
+    {
+    	last_blink = BLINK_MS + last_blink;
+    	HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+    }
+    if (HAL_GetTick() - last_print >= PRINT_MS)
+    {
+    	last_print = PRINT_MS + last_print;
+    	n += 1;
+    	float t_s = HAL_GetTick() / 1000.0f;
+    	printf("n=%lu, t=%.3f s\r\n", (unsigned long)n, t_s);
+    }
   }
   /* USER CODE END 3 */
 }

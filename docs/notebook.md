@@ -1019,3 +1019,113 @@ Explain-back:
 3. On Dec 23 my meter read 0.46 on a 10 k resistor, which was wrong, but today it read 10.00 k on a 10 k resistor and 1.63 V on a new AA battery, so I could trust its volts and ohms readings for the rest of the session.
 
 Help from Claude: session guide, finding CN6, breadboard layout, spotting the jumper short in my photo, checks for the 0.01 V reading, error calculations, and drafting the reflection notes from my readings. Claude edited explain-back sentence 1, gave a fill-in frame for sentence 2 and wrote sentence 3. The measurements are mine.
+
+
+
+## W2 — First light        Date: 2026-12-26        Time: 12:10-16:00
+
+Goal: Get my own firmware running on the Nucleo: blink the LED, then print a counter and a float to my laptop once a second.
+
+Requirements touched: None directly. Groundwork for R4 (logging) and R8 (watchdog).
+
+Predictions (all guessed, written before the test):
+
+| # | Question | My prediction |
+|---|---|---|
+| P1 | Blinks per second with a 500 ms toggle | 10 |
+| P2 | Blinks in 30 s | 10 |
+| P3 | Time for one character at 115200 baud | 100 µs |
+| P4 | Time for the 18-character line | 100 ms |
+| P5 | What the terminal shows at 9600 baud | Error |
+| P6 | What `%.3f` prints with float support off | Number with three decimal places |
+| P7 | Counter rise in 60 s | 300 |
+| P8 | Loop stops for 2 s with the watchdog on | IDK |
+
+Setup: NUCLEO-F401RE on laptop USB (COM3, 115200 baud), project `cold_cell_fw`, pyserial miniterm in PowerShell. No battery, breadboard or soldering.
+
+What I did:
+
+1. Wrote predictions, then built the unchanged S5 project.
+2. Blinked LD2 (PA5) with `HAL_GPIO_TogglePin` and `HAL_Delay(100)`.
+3. Replaced the delay with a `HAL_GetTick()` check every 500 ms, so the loop never stops.
+4. Wrote `__io_putchar` so that `printf` sends text over USART2, and printed a start-up message.
+5. Printed a counter and the running time once a second, first with float support off, then on.
+6. Checked the counter against my phone's stopwatch.
+7. Added `HAL_Delay(2000)` on purpose to trigger the watchdog, then removed it.
+
+What I observed:
+
+| Test | Result |
+|---|---|
+| LD2 before flashing | Already blinking (not my code) |
+| `HAL_Delay(100)` version | About 5 blinks per second |
+| 500 ms `HAL_GetTick()` version | 30 blinks in 30 s |
+| Restarted after RESET and after a replug | Yes, both times |
+| Start-up message at 115200 baud | `Cold Cell W2 boot` |
+| Same message at 9600 baud | `E` |
+| Counter rise in 60 s | 60, none skipped |
+| Start-up messages in 10 s with the loop frozen | 19 |
+
+Terminal output, float support off:
+
+```
+n=54, t= s
+```
+
+Terminal output, float support on:
+
+```
+n=62, t=62.000 s
+n=63, t=63.000 s
+n=64, t=64.000 s
+```
+
+| Build | Program size (`text`, bytes) |
+|---|---|
+| S5 project, unchanged | 13592 |
+| Counter and float, float support off | 19732 |
+| Counter and float, float support on | 29020 |
+
+Results:
+
+- Delay for a chosen blink rate: delay in ms = 1000 / (2 x blinks per second), so 5 per second needs 100 ms.
+- Float printing costs 29020 - 19732 = 9288 bytes of flash.
+- Watchdog limit, calculated: 4096 x 4 / 32000 Hz = 0.512 s, or 19.5 restarts in 10 s. Measured 19, which is about 0.53 s each.
+
+**Checkpoint (LED blinks and numbers appear on my laptop): PASS**
+
+Main sources of error: counting blinks and messages by eye; starting and stopping the stopwatch by hand (about ±1 count); the watchdog's own clock is not very accurate.
+
+Did it match my prediction?
+
+| # | Result | Why |
+|---|---|---|
+| P1 | Wrong | One blink needs two toggles: 500 + 500 ms = 1 s, so 1 per second |
+| P2 | Wrong | 1 per second x 30 s = 30. Measured 30 |
+| P3 | Close | 10 bits / 115200 = 86.8 µs. Calculated, not measured |
+| P4 | Wrong | 18 x 86.8 µs = 1.56 ms. Calculated, not measured |
+| P5 | Partly right | The output was wrong, but there was no error message |
+| P6 | Wrong | The number was missing until float support was turned on |
+| P7 | Wrong | The counter adds 1 per second, so 60. Measured 60 |
+| P8 | Not answered | The chip restarted about every 0.5 s |
+
+Anomalies:
+
+1. The first Task 3 build failed because I typed the placeholder words `port`, `pin` and `milliseconds` as they were. Fixed by using `LD2_GPIO_Port`, `LD2_Pin` and 100.
+2. I deleted the `while` loop's closing brace by accident, which gave 8 errors and 14 warnings. Adding one `}` fixed it.
+3. I misspelled `printf` as `prinf`, which gave an "implicit declaration" error.
+4. My first draft of the print `if` reused `last_blink` and `BLINK_MS`, so the counter would have stayed at 0. Caught before building. Each job needs its own timer.
+5. Windows Security appeared to block STM32CubeIDE. I fixed it, but did not record the message or the fix.
+6. CubeIDE showed an update page the first time I clicked Run.
+
+Conclusion: My own firmware now runs on the Nucleo and reports to my laptop over USB, with 30 blinks in 30 s and 60 counts in 60 s. Freezing the loop on purpose made the watchdog restart the chip 19 times in 10 s, close to the 19.5 calculated.
+
+Next action: D4, pointers and `ntc.c` (Sun Dec 27, 7:45 am), then W3, Reading temperature (10:00 am). Get a heatproof tile, ice and a small zip-top bag before W3. Recheck the meter on a 10 k resistor at the start of W3. Solder the INA219 header pins before W5 (Dec 29).
+
+Explain-back (corrections after the check):
+
+1. A character goes from `printf` in my C file to PowerShell on my laptop screen, sent bit by bit. → Added: `printf` hands each character to `__io_putchar`, which sends it out of USART2 to the ST-LINK chip, then over USB to COM3.
+2. `HAL_GetTick()` is better because it lets my microcontroller run other things, while `HAL_Delay()` would lock my STM32 in place until the time is up.
+3. I didn't know what the watchdog does. My guess was a gate that makes sure I do not meet something. → Correction: it is a countdown timer of about 0.5 s that restarts the chip if it reaches zero. My loop must call `HAL_IWDG_Refresh()` before then to reset it.
+
+Help from Claude: Guided the process and explained concepts and code to me
