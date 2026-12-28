@@ -1129,3 +1129,49 @@ Explain-back (corrections after the check):
 3. I didn't know what the watchdog does. My guess was a gate that makes sure I do not meet something. → Correction: it is a countdown timer of about 0.5 s that restarts the chip if it reaches zero. My loop must call `HAL_IWDG_Refresh()` before then to reset it.
 
 Help from Claude: Guided the process and explained concepts and code to me
+
+## D4 — Pointers and the thermistor module
+Date: Sun Dec 27, 2026    Time: 2:07 pm – about 6:00 pm
+
+**Goal:** Learn how pointers let a function change my variable, then write and test ntc.c so it turns ADC counts into °C and flags a shorted or unplugged thermistor.
+
+**Requirements touched:** R1 (temperature measurement and out-of-range faults)
+
+**Predictions**
+
+| Question | First guess | After the lesson | Result |
+|---|---|---|---|
+| n = 5 after broken(n) | 10 | 5 | 5 |
+| n = 5 after double_it(&n) | 25? | 10 | 10 |
+| 2048 counts | 25 °C | 25.84 °C | 24.99 °C |
+| 3156 counts | 0 °C | -0.25 °C | within 0.1 of 0 °C |
+| Unplugged thermistor | 0 counts | 0 counts | Not measured yet; expect about 4095, check in W3 |
+
+**Setup:** Laptop only, gcc in WSL. No hardware.
+
+**What I did**
+1. Wrote pointers.c to compare passing a copy with passing an address.
+2. Created ntc.h and ntc.c with ntc_valid and ntc_to_celsius.
+3. Chose fault limits of 500 and 3900 counts. Both are outside the required range (815 to 3740), with room for noise.
+4. Ran seven checks in test_ntc.c, then broke one on purpose.
+
+**What I observed**
+- pointers.c: 5 after broken, 10 after double_it
+- test_ntc: ALL TESTS PASSED
+- With a wrong expected value: FAIL line 7: got 24.989014, wanted 30.000000. It passed again after I changed it back.
+
+**Results:** 2048 counts gives 24.99 °C. Hand calculation at 3156 counts: R is about 33,610 Ω.
+
+**Checkpoint:** PASS
+
+**Did it match my prediction?** Both pointer answers were right after the lesson. My temperature estimates were off by about 0.8 °C and 0.3 °C. I had the unplugged reading wrong.
+
+**Anomalies:** The first compile of ntc.c could not find ntc.h. It compiled after I fixed that.
+
+**Conclusion:** The thermistor code works on my laptop for known values and rejects both fault cases. It has not been tested on hardware yet.
+
+**Next action:** W3, run ntc.c on the Nucleo with real thermistors.
+
+**Explain-back:** & gives the address of a variable. double_it changed n because it changed the value at the original address, while broken only made a copy and changed the copy. ntc_valid has to run first to check that the reading can be trusted, because at 4095 the formula divides by zero.
+
+**Help from Claude:** Explained the concepts and code, corrected my code for pointers.c, ntc.h, ntc_valid and test_ntc.c, and guided me through each line of ntc_to_celsius.
