@@ -1175,3 +1175,69 @@ Date: Sun Dec 27, 2026    Time: 2:07 pm – about 6:00 pm
 **Explain-back:** & gives the address of a variable. double_it changed n because it changed the value at the original address, while broken only made a copy and changed the copy. ntc_valid has to run first to check that the reading can be trusted, because at 4095 the formula divides by zero.
 
 **Help from Claude:** Explained the concepts and code, corrected my code for pointers.c, ntc.h, ntc_valid and test_ntc.c, and guided me through each line of ntc_to_celsius.
+
+## W3: Reading temperature    Date: Dec 29, 2026    Time: about 3:15 pm to 12:35 am, with breaks
+
+**Goal:** Read real temperatures from two thermistors and prove the code catches a broken sensor.
+
+**Requirements touched:** R1 (temperature accuracy). In progress: needs the W4 calibration and a check against a proper thermometer.
+
+**Predictions**
+
+| # | Prediction | Result |
+|---|---|---|
+| P1 | Pot in the middle: 1.65 V, 2048 counts | 1.67 V, 2072 counts |
+| P2 | Thermistor at 21 °C: 2234 counts | 2245 (cell) and 2235 (amb) |
+| P3 | Pinched bead: first guess up, after the lesson down | Down, 2245 to 1832 |
+| P4 | Wire out: 4095, FAULT | 4093, FAULT |
+| P5 | Shorted: 0, FAULT | 1 to 2, FAULT |
+| P6 | Averaging 16 readings leaves about 2 counts of jump | 1 to 3 counts over three readings |
+| P7 | Without a watchdog, a frozen program could leave the heater on | Not tested in W3 |
+
+**Setup:** NUCLEO-F401RE at 115200 baud. Two Eaton 10 kΩ thermistors (Beta 3950), each with a 10 kΩ resistor to 3V3 and a 100 nF capacitor to GND. Cell sensor on A0, ambient sensor on A1. Photos in `docs/photos`: `w3_wiring.jpg`, `w3_thermistor.jpg`, `w3_ina219_pins.jpg`, `w3_tinned_wires.jpg`.
+
+**What I did**
+1. Soldered 22 AWG leads to both thermistors and insulated the joints with heat-shrink.
+2. Soldered the INA219 header pins for W5 and checked them for shorts.
+3. Read a potentiometer with the ADC and compared it with my multimeter.
+4. Wired both thermistor dividers and linked my tested `ntc.c` into the CubeIDE project.
+5. Pinched, cooled, unplugged and shorted thermistor 1.
+
+**What I observed**
+
+Thermistor resistances, measured together: 11.57 kΩ and 11.97 kΩ. Both stayed steady when I bent the wires.
+
+| Potentiometer | Counts | Nucleo (V) | Meter (V) | Difference (V) |
+|---|---|---|---|---|
+| Near one end | 1 | 0.001 | 0 | 0.001 |
+| Middle | 2072 | 1.67 | 1.67 | 0.00 |
+| Near the other end | 4093 | 3.298 | 3.31 | 0.012 |
+
+| Test | Cell counts | Printed |
+|---|---|---|
+| Room (thermostat 21 °C) | 2245 | 20.71 °C (amb 2235, 20.92 °C) |
+| Pinched | 1832 | 29.83 °C |
+| Cold (no ice available) | 2738 | 10 °C |
+| Wire out | 4093 | FAULT |
+| Shorted | 1 to 2 | FAULT (amb did not change) |
+| Back to normal | not recorded | 21 °C |
+
+**Results:** The ADC agrees with the multimeter within 0.012 V. The two sensors agree within 0.21 °C, and both are within 0.3 °C of the house thermostat, which is only a rough reference.
+
+**Checkpoint: PASS.** Sensible temperatures, and both fault cases caught.
+
+**Did it match my predictions?** Yes, apart from my first guess on P3. A warmer thermistor has less resistance, so the counts go down.
+
+**Anomalies:** CubeIDE could not start its GDB server ("TCP port 61234 not available"). Changing the port to 3333 in Run Configurations fixed it.
+
+**Conclusion:** Both sensors read believable temperatures, and the code prints FAULT for a broken wire or a short.
+
+**Next action:** W4, ice-bath calibration.
+
+**Explain-back**
+- `read_counts` takes addresses because it has to change the original variable, not a copy of it.
+- `print_temp` calls `ntc_valid` first because it has to check that the value is in range.
+- The watchdog restarts the chip in case the code freezes, and the heater needs it so that it doesn't overheat.
+- Soldering requires patience and time, and sometimes the smaller the amount the better.
+
+**Help from Claude:** Taught the lessons behind the predictions, coached the soldering and wiring from my photos, and helped creat the structure for my code for `read_counts` and `print_temp`. I wrote the lines for the second sensor and for FAULT, with corrections. Claude checked my code, found the port fix, typed my answers into the guide and drafted this entry.

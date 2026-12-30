@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include "ntc.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,6 +34,7 @@
 /* USER CODE BEGIN PD */
 #define BLINK_MS 500U
 #define PRINT_MS 1000U
+#define N_SAMPLES 16U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -55,6 +57,8 @@ UART_HandleTypeDef huart2;
 uint32_t last_blink = 0;
 uint32_t last_print = 0;
 uint32_t n = 0;
+uint16_t cell_counts = 0;
+uint16_t amb_counts = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -75,6 +79,36 @@ int __io_putchar (int ch)
 {
 	HAL_UART_Transmit(&huart2, (uint8_t *)&ch, 1, 10);
 	return ch;
+}
+static void read_counts(uint16_t *cell, uint16_t *amb)
+{
+    uint32_t sum_cell = 0;
+    uint32_t sum_amb = 0;
+
+    for (uint32_t i = 0; i < N_SAMPLES; i++)
+    {
+        HAL_ADC_Start(&hadc1);
+        HAL_ADC_PollForConversion(&hadc1, 10);
+        sum_cell += HAL_ADC_GetValue(&hadc1);
+        HAL_ADC_PollForConversion(&hadc1, 10); 
+        sum_amb += HAL_ADC_GetValue(&hadc1);
+        HAL_ADC_Stop(&hadc1);
+    }
+
+    *cell = (uint16_t)(sum_cell / N_SAMPLES);
+    *amb = (uint16_t)(sum_amb / N_SAMPLES);
+}
+static void print_temp(const char *name, uint16_t counts)
+{
+    if (ntc_valid(counts))
+    {
+        printf("%s=%u, %.2f C  ", name, counts, ntc_to_celsius(counts, 0.0f));
+    }
+    else
+    {
+    	printf("%s=%u, FAULT  ", name, counts);
+        /* YOU: print the name, the counts and the word FAULT */
+    }
 }
 /* USER CODE END 0 */
 
@@ -113,7 +147,7 @@ int main(void)
   MX_IWDG_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
-printf("Cold Cell W2 boot\r\n");
+printf("Cold Cell W3 boot\r\n");
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -132,9 +166,10 @@ printf("Cold Cell W2 boot\r\n");
     if (HAL_GetTick() - last_print >= PRINT_MS)
     {
     	last_print = PRINT_MS + last_print;
-    	n += 1;
-    	float t_s = HAL_GetTick() / 1000.0f;
-    	printf("n=%lu, t=%.3f s\r\n", (unsigned long)n, t_s);
+    	read_counts(&cell_counts, &amb_counts);
+    	print_temp("cell", cell_counts);
+    	print_temp("amb", amb_counts);
+    	printf("\r\n");
     }
   }
   /* USER CODE END 3 */
