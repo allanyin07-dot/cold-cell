@@ -1241,3 +1241,61 @@ Thermistor resistances, measured together: 11.57 kΩ and 11.97 kΩ. Both stayed 
 - Soldering requires patience and time, and sometimes the smaller the amount the better.
 
 **Help from Claude:** Taught the lessons behind the predictions, coached the soldering and wiring from my photos, and helped creat the structure for my code for `read_counts` and `print_temp`. I wrote the lines for the second sensor and for FAULT, with corrections. Claude checked my code, found the port fix, typed my answers into the guide and drafted this entry.
+
+## W4: Calibration    Date: Dec 30, 2026    Time: 4:45 pm to about 7:05 pm
+
+**Goal:** Measure how far off each thermistor is in an ice bath, and correct it in the code so both read 0 °C within ±0.5 °C.
+
+**Requirements touched:** R1 (temperature accuracy). In progress: needs the Task 5 recheck and a check against a proper thermometer.
+
+**Predictions**
+
+| # | Prediction | Result |
+|---|---|---|
+| P1 | 33.6 kΩ at 0 °C: 3156 counts | 3155 (cell) and 3159 (amb) |
+| P2 | Bead on the bottom, not stirred: above 0 °C | Not recorded |
+| P3 | Reads −0.8 °C, offset: first guess −0.8, corrected to +0.8 °C | Calculation only |
+| P4 | 20.5 °C with that offset: first guess 19.7, corrected to 21.3 °C | Calculation only |
+| P5 | 0.4 °C high with ±0.2 °C jumps, after averaging: 0.4 °C left | Calculation only |
+
+**Setup:** Same breadboard as W3. Both beads side by side in a zip-top bag in an ice bath. Reference: melting ice, 0 °C, about ±0.2 °C.
+
+**What I did**
+1. Recorded both sensors in the ice bath and improved the bath until the readings were flat.
+2. Averaged the flat 50 seconds with `scripts/w4_average.py`.
+3. Worked out one offset per sensor (0 − mean) and added them to `main.c`.
+4. Flashed the W4 firmware and tried the ice check again.
+
+**What I observed**
+
+Room, before ice: cell 20.41 °C, amb 20.49 °C, house thermostat 21 °C.
+
+| Sensor | Readings | Mean counts | Mean (°C) | Lowest to highest (°C) | Offset (°C) |
+|---|---|---|---|---|---|
+| cell | 50 | 3155 | 0.04 | −0.05 to 0.11 | −0.04 |
+| amb | 50 | 3159 | −0.07 | −0.12 to 0.01 | +0.07 |
+
+Data: `data/raw/w4_ice_before.txt` (159 lines) and `data/processed/w4_ice_steady.txt` (lines 54–103, the flat part).
+
+**Results:** Before calibration, both sensors were within 0.1 °C of 0 °C. Both offsets are smaller than the ice bath's own uncertainty of about ±0.2 °C.
+
+**Checkpoint: PENDING.** The check after calibration did not hold a steady 0 °C (`data/raw/w4_ice_after_trial1.txt`). I will redo it on Jan 9, 2027.
+
+**Did it match my predictions?** P1 yes, within 1 count for cell. P3 and P4 had the wrong sign at first.
+
+**Anomalies**
+- The first ice baths hovered between 1.5 and 4 °C, so I did not use them.
+- In the check after calibration, on a big block of ice, the readings drifted from about 1 °C to −0.9 °C and back.
+- Both sensors printed FAULT briefly (amb in an early run, cell in the last run), probably from loose wires.
+- I left old lines in `main.c`, so `print_temp` was in the file twice. Fixed before flashing.
+
+**Conclusion:** In the ice bath, both sensors read within 0.5 °C of 0 before calibration. I still need to redo Task 5 on Jan 9.
+
+**Next action:** W5, current and voltage. W4 Task 5 redo on Jan 9.
+
+**Explain-back**
+- An ice bath is a good reference because it mimics a constant 0 °C environment.
+- Each thermistor needs its own offset because they read out different values.
+- Averaging removes the jumps but leaves the steady error, and the calibration offset removes that.
+
+**Help from Claude:** Wrote the session guide and `w4_average.py`, identified the flat part of the recording, saved the data files, worked through the offsets with me, checked my code and found the duplicate lines, typed answers into the guide and drafted this entry.
