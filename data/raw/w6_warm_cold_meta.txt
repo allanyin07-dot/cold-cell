@@ -1,0 +1,9 @@
+File: w6_warm_cold.csv
+Date and start time: 2027-01-01, about 4:04 pm
+Firmware: W6 CSV version, commit made right after this run
+Rate: 1 line per second
+Sensors: two bare NTC thermistors, offsets cell -0.04 C, amb +0.07 C (ice bath, Dec 30)
+Load: 100 ohm 1 W resistor on the 5 V pin, through the INA219
+Warmed with: fingers, about minute 2.1 to 5.1
+Cooled with: ice pack, about minute 6.1 to 9.2
+Anything odd: at about 5.5 min, bus fell 0.06 V, current 0.6 mA and amb 0.7 C together. Amb was near the ice pack, but the voltage change suggests a loose ground wire too. To check before W7.

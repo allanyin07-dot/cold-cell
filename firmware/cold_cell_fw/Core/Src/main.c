@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <math.h>
 #include "ntc.h"
 #include "ina219.h"
 /* USER CODE END Includes */
@@ -64,6 +65,8 @@ uint16_t cell_counts = 0;
 uint16_t amb_counts = 0;
 float bus_v = 0.0f;
 float current_ma = 0.0f;
+float cell_c = 0.0f;
+float amb_c = 0.0f;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -104,18 +107,14 @@ static void read_counts(uint16_t *cell, uint16_t *amb)
     *cell = (uint16_t)(sum_cell / N_SAMPLES);
     *amb = (uint16_t)(sum_amb / N_SAMPLES);
 }
-static void print_temp(const char *name, uint16_t counts, float offset_c)
-{
 
-    if (ntc_valid(counts))
-    {
-        printf("%s=%u, %.2f C  ", name, counts, ntc_to_celsius(counts, offset_c));
-    }
-    else
-    {
-    	printf("%s=%u, FAULT  ", name, counts);
-        /* YOU: print the name, the counts and the word FAULT */
-    }
+static float temp_or_nan(uint16_t counts, float offset_c)
+{
+	if (ntc_valid (counts))
+	{
+		return ntc_to_celsius(counts, offset_c);
+	}
+	return NAN;
 }
 static void i2c_scan(void)
 {
@@ -167,7 +166,7 @@ int main(void)
   MX_IWDG_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
-  printf("Cold Cell W5 boot\r\n");
+  printf("Cold Cell W6 boot\r\n");
   i2c_scan();
   if (!ina219_init(&hi2c1))
   {
@@ -192,16 +191,14 @@ int main(void)
     {
         last_print = PRINT_MS + last_print;
         read_counts(&cell_counts, &amb_counts);
-        print_temp("cell", cell_counts, CELL_OFFSET_C);
-        print_temp("amb", amb_counts, AMB_OFFSET_C);
-        if (ina219_read(&hi2c1, &bus_v, &current_ma))
+        cell_c = temp_or_nan (cell_counts, CELL_OFFSET_C);
+        amb_c = temp_or_nan(amb_counts, AMB_OFFSET_C);
+        if (!ina219_read(&hi2c1, &bus_v, &current_ma))
         {
-            printf("bus=%.3f V, current=%.1f mA\r\n", bus_v, current_ma);
+            bus_v = NAN;
+            current_ma = NAN;
         }
-        else
-        {
-            printf("INA219 FAULT\r\n");
-        }
+        printf("%.1f,%.2f,%.2f,%.3f,%.1f\r\n", HAL_GetTick()/1000.0f, cell_c, amb_c, bus_v, current_ma);
     }
   }
   /* USER CODE END 3 */

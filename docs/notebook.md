@@ -1353,3 +1353,64 @@ Photos: `docs/photos/w5_wiring.jpg` and `docs/photos/w5_load.jpg` (wires back in
 - The bus voltage needs `>> 3` because it is stored three places to the left; the lowest 3 bits are status flags.
 
 **Help from Claude:** Wrote the session guide and the I2C scan, taught each part of the driver with examples and fill-in lines, and checked my code. I filled in the driver code, with corrections to the inputs, types and unit numbers. Claude also helped find the wiring problem, worked out the averages and errors, corrected two explain-back answers and drafted this entry.
+
+
+## W6: Logging    Date: Jan 1, 2027    Time: 2:00 pm to 4:45 pm
+
+**Goal:** Make my board send one line of time, temperatures, voltage and current every second, save ten minutes of it with my own Python logger, and plot it with a script I can run again.
+
+**Requirements touched:** R4 (1 Hz and a metadata note done; 100 Hz still to do), R12
+
+**Predictions**
+
+| # | Prediction | Result |
+|---|---|---|
+| P1 | 600 rows in 10 minutes | 607 rows |
+| P2 | 12900 / 1000 is 12; 12900 / 1000.0f is 12.9 | Calculation only |
+| P3 | 2.604 ms to send a 30-character line | Not measured |
+| P4 | Pinched bead levels off at 37 °C | Peaked at 25.37 °C, then fell to about 24.1 °C |
+| P5 | nan leaves a blank; 0 would plot at 0 | nan seen with the thermistor wire out; no gap in the run |
+| P6 | 50 mA for 10 minutes is 8.33 mAh | 8.52 mAh |
+
+**Setup:** Same wiring as W5, moved indoors. Two bare thermistors, INA219, 100 Ω load on the 5 V pin.
+
+**What I did**
+1. Wrote `temp_or_nan` in `main.c` and changed the output to CSV: `t_s,cell_c,amb_c,bus_v,current_ma`.
+2. Pulled wires out to check that a failed sensor shows `nan`.
+3. Wrote `scripts/log_serial.py`. It skips lines that aren't data and won't overwrite an old file.
+4. Recorded 10 minutes: pinched the cell bead (about 2.1 to 5.1 min), then held it on an ice pack (about 6.1 to 9.2 min). Left amb alone.
+5. Wrote `scripts/plot_w6.py`, deleted the plot and remade it.
+
+**Results**
+
+| Quantity | Value |
+|---|---|
+| Rows | 607, no gaps, no nan |
+| Cell, highest / lowest | 25.37 °C / 5.63 °C |
+| Amb range | 20.13 to 21.47 °C |
+| Charge | 8.52 mAh |
+| Fastest warming (pinch) | 0.74 °C/s |
+| Fastest cooling (ice pack) | 0.72 °C/s |
+
+Data: `data/raw/w6_warm_cold.csv`, with a note in `w6_warm_cold_meta.txt`. Plot: `data/processed/w6_warm_cold.png`.
+
+**Checkpoint: PASS.** The temperature plot is saved, and the script remade it after I deleted it.
+
+**Did it match my predictions?** Mostly. The row count and charge were close. P4 was wrong: the bead stayed far below 37 °C.
+
+**Anomalies**
+- In the garage, amb swung from 22.05 to 25.30 °C because of the fan heater, so I moved inside.
+- With the wire to Nucleo A0 out, the cell read 28.65 to 33.57 °C instead of nan, because the pin was floating. My fault check does not catch this. Fix before W12/W13.
+- At about 5.5 min, bus voltage fell 0.06 V, current 0.6 mA and both temperatures about 0.7 °C together. Suspected loose ground wire, not confirmed. Temperatures after that are probably 0.5 to 0.8 °C low.
+
+**Conclusion:** My board and scripts can record and plot ten minutes of data without losing a reading, but the A0 wire and the ground connection need attention.
+
+**Next action:** Check the ground wire, then W7.
+
+**Explain-back**
+- Cooling was fast at first because the temperature difference was greater, and it slowed as the bead got closer to the ice pack's temperature.
+- NaN is used instead of 0 because 0 is a possible value, while NaN means the sensor failed.
+- A plotting script can be used on any raw file, and keeping the raw file unchanged means the plot can be checked.
+- The current needs `int16_t` because it can flow the other way. Unsigned, that would look like a massive current.
+
+**Help from Claude:** Wrote the session guide, explained each part and gave the structure for the code, checked my saved files and code and pointed out mistakes, and analysed the recording. Also drafted this entry. I filled in the code, ran the tests and made the recording.
