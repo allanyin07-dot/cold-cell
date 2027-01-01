@@ -1299,3 +1299,55 @@ Data: `data/raw/w4_ice_before.txt` (159 lines) and `data/processed/w4_ice_steady
 - Averaging removes the jumps but leaves the steady error, and the calibration offset removes that.
 
 **Help from Claude:** Wrote the session guide and `w4_average.py`, identified the flat part of the recording, saved the data files, worked through the offsets with me, checked my code and found the duplicate lines, typed answers into the guide and drafted this entry.
+
+## W5: Current and voltage    Date: Dec 31, 2026    Time: 9:02 pm to 11:52 pm
+
+**Goal:** Read voltage and current from the INA219 within ±2% of my multimeter, and show that the current goes negative when I swap the input wires.
+
+**Predictions**
+
+| # | Prediction | Result |
+|---|---|---|
+| P1 | 5.0 V across 100 Ω: 50 mA | 50.3 mA at 4.902 V (resistor measured 97.2 Ω) |
+| P2 | Shunt voltage: 5 mV | Not measured |
+| P3 | Current register: 500 | About 503, worked back from 50.3 mA |
+| P4 | Raw 10000 on the bus register: 5 V | Calculation only |
+| P5 | Raw 65036 on the current register: −50 mA | Calculation only |
+| P6 | After the swap, bus voltage does not go negative | Correct: 4.998 V |
+
+**Setup:** INA219 on I2C1 (SCL to D10/PB6, SDA to PB7), powered from 3.3 V. Load: Nucleo 5 V through the INA219 and a 100 Ω 1 W resistor to GND. Thermistors left wired from W4. Meter read 9.96 k on a 10 k resistor.
+
+**What I did**
+1. Wired the INA219 and scanned the I2C bus: found 0x40.
+2. Wrote the driver, `ina219.h` and `ina219.c`, and used it in `main.c`.
+3. Checked for shorts (98 Ω from VIN+ to GND), then measured the load with the INA219 and the multimeter.
+4. Swapped the two input wires for the sign test.
+
+**Results**
+
+| Quantity | INA219 (average of 55) | Multimeter | Error |
+|---|---|---|---|
+| Bus voltage | 4.902 V | 4.91 V | −0.2% |
+| Current | 50.3 mA | 50.4 mA (4.9 V / 97.2 Ω) | −0.2% |
+
+No load: −0.2 to 0.2 mA. After the swap: −51.4 mA at 4.998 V (average of 15).
+
+**Checkpoint: PASS.** Both readings are within ±2% of the multimeter, and the sign test passes.
+
+**Did it match my predictions?** Yes. The current was slightly different from 50 mA because the resistor is 97.2 Ω and the supply was not exactly 5 V.
+
+**Anomalies**
+- The INA219 first read 0.06 V between VCC and GND, because the breadboard's side strips are split in the middle. Fixed: 3.31 V.
+- The loop check first read 0, then 98 Ω, probably because of the meter's range.
+- The 97.2 Ω reading was taken a few minutes after unplugging, so the resistor had partly cooled.
+
+**Conclusion:** My driver reads voltage and current within 2% of the multimeter and shows the direction of the current.
+
+**Next action:** W6, logging.
+
+**Explain-back**
+- The INA219 measures the voltage across a known 0.1 Ω shunt and uses Ohm's law to get the current.
+- `int16_t` is needed because the current can be negative, and without it the current could look huge.
+- The bus voltage needs `>> 3` because it is stored three places to the left; the lowest 3 bits are status flags.
+
+**Help from Claude:** Wrote the session guide and the I2C scan, taught each part of the driver with examples and fill-in lines, and checked my code. I filled in the driver code, with corrections to the inputs, types and unit numbers. Claude also helped find the wiring problem, worked out the averages and errors, corrected two explain-back answers and drafted this entry.
