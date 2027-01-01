@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include "ntc.h"
+#include "ina219.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -61,6 +62,8 @@ uint32_t last_print = 0;
 uint32_t n = 0;
 uint16_t cell_counts = 0;
 uint16_t amb_counts = 0;
+float bus_v = 0.0f;
+float current_ma = 0.0f;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -114,6 +117,19 @@ static void print_temp(const char *name, uint16_t counts, float offset_c)
         /* YOU: print the name, the counts and the word FAULT */
     }
 }
+static void i2c_scan(void)
+{
+    printf("I2C scan:\r\n");
+    for (uint16_t addr = 1; addr < 127; addr++)
+    {
+        HAL_IWDG_Refresh(&hiwdg);
+        if (HAL_I2C_IsDeviceReady(&hi2c1, addr << 1, 1, 5) == HAL_OK)
+        {
+            printf("  found 0x%02X\r\n", addr);
+        }
+    }
+    printf("scan done\r\n");
+}
 /* USER CODE END 0 */
 
 /**
@@ -151,7 +167,12 @@ int main(void)
   MX_IWDG_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
-  printf("Cold Cell W4 boot\r\n");
+  printf("Cold Cell W5 boot\r\n");
+  i2c_scan();
+  if (!ina219_init(&hi2c1))
+  {
+	  printf("ina219 init FAILED\r\n");
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -173,7 +194,14 @@ int main(void)
         read_counts(&cell_counts, &amb_counts);
         print_temp("cell", cell_counts, CELL_OFFSET_C);
         print_temp("amb", amb_counts, AMB_OFFSET_C);
-        printf("\r\n");
+        if (ina219_read(&hi2c1, &bus_v, &current_ma))
+        {
+            printf("bus=%.3f V, current=%.1f mA\r\n", bus_v, current_ma);
+        }
+        else
+        {
+            printf("INA219 FAULT\r\n");
+        }
     }
   }
   /* USER CODE END 3 */
