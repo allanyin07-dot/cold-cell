@@ -1332,6 +1332,8 @@ Data: `data/raw/w4_ice_before.txt` (159 lines) and `data/processed/w4_ice_steady
 
 No load: −0.2 to 0.2 mA. After the swap: −51.4 mA at 4.998 V (average of 15).
 
+Photos: `docs/photos/w5_wiring.jpg` and `docs/photos/w5_load.jpg` (wires back in their normal positions, about +51 mA).
+
 **Checkpoint: PASS.** Both readings are within ±2% of the multimeter, and the sign test passes.
 
 **Did it match my predictions?** Yes. The current was slightly different from 50 mA because the resistor is 97.2 Ω and the supply was not exactly 5 V.
